@@ -1,0 +1,40 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TerimaWa Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>body{margin:0;background:#ECFDF5;color:#172033;font:14px/1.5 Inter,system-ui,sans-serif}*{box-sizing:border-box}nav{position:fixed;inset:0 auto 0 0;width:200px;background:#fff;border-right:1px solid #B7E4D7;padding:16px}nav a{display:block;padding:11px;border-radius:12px;color:#64748B;text-decoration:none;font-weight:600}nav a.on{background:#059669;color:#fff}main{margin-left:200px;padding:24px;max-width:1000px}.card{background:#fff;border:1px solid #B7E4D7;border-radius:16px;padding:18px;margin-bottom:14px;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}b.big{display:block;font-size:24px}.item{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #B7E4D7}input,select{width:100%;padding:10px;margin:4px 0;border:1px solid #B7E4D7;border-radius:12px;font:inherit}button{background:#059669;color:#fff;border:0;border-radius:12px;padding:9px 14px;font-weight:600;cursor:pointer}progress{width:100%;accent-color:#059669}#msg{position:fixed;top:12px;right:12px;background:#172033;color:#fff;border-radius:12px;padding:10px 14px}#msg:empty{display:none}
+@media(max-width:700px){nav{inset:auto 0 0 0;width:auto;display:flex;padding:6px}nav a{flex:1;text-align:center;font-size:11px;padding:10px 0}main{margin:0;padding:14px 14px 90px}}</style></head><body><nav id="nav"></nav><main id="app">Memuat…</main><div id="msg" role="status"></div>
+<script>
+// ISI dari Supabase > Project Settings > API (pakai anon key, JANGAN service_role)
+const URL_SB='https://qpsxpqwrijpozlfkfsqb.supabase.co', KEY='sb_publishable_eG9CdJIetDQHvAaF7mWdCg_5NSi4d9k';
+const db=supabase.createClient(URL_SB,KEY),$=s=>document.querySelector(s),rp=n=>'Rp '+Number(n).toLocaleString('id-ID'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>{$('#msg').textContent=t;setTimeout(()=>$('#msg').textContent='',4000)};
+const q=async p=>{const{data,error}=await p;if(error){say(error.message);throw error}return data};
+const inp=(n,l,v='',x='')=>`<label>${l}<input name="${n}" value="${esc(v)}" ${x}></label>`;
+const card=(t,h)=>`<div class="card"><h3>${t}</h3>${h||'Belum ada data.'}</div>`;
+const stats=a=>`<div class="grid">${a.map(([l,v])=>`<div class="card">${l}<b class="big">${v}</b></div>`).join('')}</div>`;
+const menu=(o,k)=>$('#nav').innerHTML=Object.entries(o).map(([i,l])=>`<a href="#${i}" class="${i==k?'on':''}">${l}</a>`).join('');
+const login=extra=>{$('#nav').innerHTML='';$('#app').innerHTML=`<form class="card" data-f="login"><h2>TerimaWa Admin</h2>${inp('email','Email','','type="email" required')}${inp('password','Password','','type="password" required')}<button>Masuk</button></form>${extra}`};
+const M={statistik:'Statistik',pengguna:'Pengguna',whatsapp:'WhatsApp',withdraw:'Withdraw',atur:'Atur'};
+async function render(){const{data:{session}}=await db.auth.getSession();if(!session)return login('');
+if(!await q(db.rpc('is_admin'))){await db.auth.signOut();say('Bukan akun admin');return login('')}
+const k=M[location.hash.slice(1)]?location.hash.slice(1):'statistik';menu(M,k);let h='';
+const btn=(a,v,l)=>`<button data-a="${a}" data-v="${v}">${l}</button> `;
+const all=(t,s='*')=>q(db.from(t).select(s).limit(200));
+if(k=='statistik'){const c=await Promise.all(['profiles','wa_accounts','withdrawals','transactions'].map(async t=>(await db.from(t).select('*',{count:'exact',head:true})).count));h=stats([['Pengguna',c[0]],['Akun WhatsApp',c[1]],['Withdraw',c[2]],['Transaksi',c[3]]])+'<button data-a="out">Keluar</button>'}
+if(k=='pengguna')h=card('Manajemen pengguna',(await all('profiles')).map(u=>`<div class="item">${esc(u.username)} ${u.blocked?'(diblokir)':''}${btn('blk',u.id+'|'+!u.blocked,u.blocked?'Buka blokir':'Blokir')}</div>`).join(''));
+if(k=='whatsapp')h=card('Verifikasi nomor',(await all('wa_accounts','*,profiles(username)')).map(w=>`<div class="item">${esc(w.profiles.username)}: ${esc(w.number)} (${w.status})${btn('wa',w.id+'|'+(w.status=='aktif'?'offline':'aktif'),w.status=='aktif'?'Nonaktifkan':'Aktifkan')}</div>`).join(''));
+if(k=='withdraw')h=card('Withdraw',(await q(db.from('withdrawals').select('*,profiles(username)').order('id',{ascending:false}).limit(200))).map(w=>`<div class="item"><span>${esc(w.profiles.username)}, ${rp(w.amount)}<br>${esc(w.bank)} ${esc(w.bank_acc)} a.n. ${esc(w.bank_holder)}: <b>${w.status}</b></span><span>${w.status=='pending'?btn('wd',w.id+'|diproses','Proses'):''}${w.status=='diproses'?btn('wd',w.id+'|disetujui','Sudah ditransfer'):''}${['pending','diproses'].includes(w.status)?btn('wd',w.id+'|ditolak','Tolak'):''}</span></div>`).join(''));
+if(k=='atur'){const s=await q(db.from('settings').select().single());h=`<form class="card" data-f="set">${inp('min_withdraw','Minimum withdraw',s.min_withdraw,'type="number" min="1" required')}${inp('rate','Komisi referral (%)',s.rate,'type="number" min="0" max="50" required')}<button>Simpan</button></form><form class="card" data-f="trx"><h3>Catat transaksi valid</h3>${inp('uname','Username pembeli','','required')}${inp('n','Nominal','','type="number" min="1" required')}${inp('kode','Kode bukti transaksi (unik)','','required')}<button>Catat</button></form>`}
+$('#app').innerHTML=h}
+document.addEventListener('submit',async e=>{e.preventDefault();const t=e.target.dataset.f,v=Object.fromEntries(new FormData(e.target));
+if(t=='login')await q(db.auth.signInWithPassword(v));
+if(t=='set'){await q(db.from('settings').update(v).eq('id',1));say('Tersimpan')}
+if(t=='trx'){await q(db.rpc('add_transaction',{uname:v.uname,n:+v.n,kode:v.kode}));say('Transaksi dicatat')}
+render()});
+document.addEventListener('click',async e=>{const{a,v}=e.target.dataset;if(!a)return;const[id,s]=(v||'').split('|');
+if(a=='out')await db.auth.signOut();else if(!confirm('Lanjutkan?'))return;
+if(a=='blk')await q(db.rpc('set_blocked',{uid:id,v:s=='true'}));
+if(a=='wa')await q(db.from('wa_accounts').update({status:s}).eq('id',id));
+if(a=='wd')await q(db.rpc('set_withdraw',{wid:+id,s}));
+render()});
+onhashchange=render;render();
+</script></body></html>
